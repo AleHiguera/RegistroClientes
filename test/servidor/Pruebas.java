@@ -20,6 +20,10 @@ public final class Pruebas {
         PruebasJson.ejecutar();
         PruebasTableroEnviado.ejecutar();
         PruebasMensajesAcceso.ejecutar();
+        PruebasElo.ejecutar();
+        PruebasPosicionesFinales.ejecutar();
+        PruebasEloBaseDatos.ejecutar();
+        PruebasEloEnSalas.ejecutar();
         PruebasPuntuacion.ejecutar();
 
         System.out.println("\n" + correctas + " correctas, " + fallidas + " fallidas");

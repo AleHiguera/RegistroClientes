@@ -32,6 +32,7 @@ public final class BaseDatos {
                     "correo TEXT NOT NULL UNIQUE COLLATE NOCASE," +
                     "password_hash TEXT NOT NULL," +
                     "fecha_registro TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))");
+            EloEnBaseDatos.prepararEsquema(conn);
         }
 
         System.out.println(existia

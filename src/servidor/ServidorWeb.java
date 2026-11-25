@@ -94,6 +94,7 @@ public final class ServidorWeb {
         servidor.createContext("/api/login", api(ServidorWeb::iniciarSesion));
         servidor.createContext("/api/registro", api(ServidorWeb::registrar));
         servidor.createContext("/api/latido", api(ServidorWeb::latido));
+        servidor.createContext("/api/elo", api(ServidorWeb::consultarElo));
         servidor.createContext("/api/logout", api(ServidorWeb::cerrarSesion));
         servidor.createContext("/api/partida/crear", api(ServidorWeb::crearPartida));
         servidor.createContext("/api/partida/unirse", api(enSala(SalasMultijugador::unirse)));
@@ -219,6 +220,16 @@ public final class ServidorWeb {
         }
         sesion.renovar();
         responder(intercambio, 200, true, "Sesión activa.");
+    }
+
+    /** El ELO actual de quien tiene la sesión, para enseñarlo en el menú. */
+    private static void consultarElo(HttpExchange intercambio) throws IOException {
+        SesionWeb sesion = sesionActiva(intercambio);
+        if (sesion == null) {
+            return;
+        }
+        enviar(intercambio, 200, "application/json", Json.elo(sesion.usuario,
+                RepositorioElo.Actual.repositorio.eloDe(sesion.usuario)));
     }
 
     /** Si el usuario sigue enviando latidos desde alguna sesión web. */

@@ -69,14 +69,16 @@ public final class SalasMultijugador {
      * deben nada en esta ronda, incluidos los que llenaron su tablero. [zonas] dice, por número de zona, en
      * qué ronda la completó cada jugador. [tablerosFinales] es el último tablero de cada uno de los que empezaron
      * (también de quien abandonó), en el orden en que entraron; solo se envía con la partida terminada, para que
-     * nadie vea el tablero de otro mientras se juega.
+     * nadie vea el tablero de otro mientras se juega. [elos] es el ELO de cada jugador (el de antes de la partida,
+     * también de quien abandonó) y [resultadosElo], con la partida terminada, cómo le cambió a cada uno.
      */
     public record Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
                         List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
                         List<Integer> miTablero, int ronda, List<Integer> dados, List<String> jugaron,
                         Map<Integer, Map<String, Integer>> zonas, int meta, boolean terminada,
-                        List<String> ganadores, boolean porAbandono, Map<String, String> tablerosFinales) {
-        /** Sin tableros finales: así se arma mientras se juega. */
+                        List<String> ganadores, boolean porAbandono, Map<String, String> tablerosFinales,
+                        Map<String, Integer> elos, Map<String, ResultadoElo> resultadosElo) {
+        /** Sin tableros finales ni ELO: así se arma en las pruebas que no los usan. */
         public Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
                      List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
                      List<Integer> miTablero, int ronda, List<Integer> dados, List<String> jugaron,
@@ -84,6 +86,17 @@ public final class SalasMultijugador {
                      List<String> ganadores, boolean porAbandono) {
             this(codigo, mapa, capacidad, anfitrion, jugadores, listos, comenzada, finalizados, configurada,
                     miTablero, ronda, dados, jugaron, zonas, meta, terminada, ganadores, porAbandono, Map.of());
+        }
+
+        /** Sin ELO. */
+        public Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
+                     List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
+                     List<Integer> miTablero, int ronda, List<Integer> dados, List<String> jugaron,
+                     Map<Integer, Map<String, Integer>> zonas, int meta, boolean terminada,
+                     List<String> ganadores, boolean porAbandono, Map<String, String> tablerosFinales) {
+            this(codigo, mapa, capacidad, anfitrion, jugadores, listos, comenzada, finalizados, configurada,
+                    miTablero, ronda, dados, jugaron, zonas, meta, terminada, ganadores, porAbandono,
+                    tablerosFinales, Map.of(), Map.of());
         }
     }
 
@@ -124,6 +137,10 @@ public final class SalasMultijugador {
         private List<String> participantes = List.of();
         // usuario → su último tablero (ver [TableroEnviado]); se conserva aunque abandone.
         private final Map<String, String> ultimosTableros = new HashMap<>();
+        // usuario → su ELO al entrar a la sala, que es el de antes de la partida; se conserva aunque salga.
+        private final Map<String, Integer> elos = new LinkedHashMap<>();
+        // Con la partida terminada: cómo le cambió el ELO a cada uno de los que empezaron.
+        private Map<String, ResultadoElo> resultadosElo = Map.of();
 
         Sala(String codigo, int mapa, int capacidad, String anfitrion) {
             this.codigo = codigo;
@@ -131,6 +148,51 @@ public final class SalasMultijugador {
             this.capacidad = capacidad;
             this.anfitrion = anfitrion;
             jugadores.put(anfitrion, reloj.getAsLong());
+            recordarElo(anfitrion);
+        }
+
+        /** Lee el ELO del jugador al entrar; mientras está en la sala no puede cambiar, porque no juega otra. */
+        void recordarElo(String usuario) {
+            elos.computeIfAbsent(usuario, RepositorioElo.Actual.repositorio::eloDe);
+        }
+
+        /** El ELO de quienes están en la sala y de quienes empezaron la partida, aunque hayan salido. */
+        private Map<String, Integer> elosVisibles() {
+            Map<String, Integer> visibles = new LinkedHashMap<>();
+            for (String jugador : participantes) {
+                visibles.put(jugador, elos.getOrDefault(jugador, Elo.INICIAL));
+            }
+            for (String jugador : jugadores.keySet()) {
+                visibles.putIfAbsent(jugador, elos.getOrDefault(jugador, Elo.INICIAL));
+            }
+            return visibles;
+        }
+
+        /**
+         * Al terminar la partida, una sola vez: calcula el ELO de todos los que empezaron con el que tenían antes y
+         * su lugar final, y lo guarda. Si no se puede guardar, igual se muestra; el error queda en el registro.
+         */
+        void aplicarElo() {
+            if (!resultadosElo.isEmpty() || participantes.size() < Elo.MIN_JUGADORES) {
+                return;
+            }
+            Map<String, Integer> antes = new LinkedHashMap<>();
+            participantes.forEach(jugador -> antes.put(jugador, elos.getOrDefault(jugador, Elo.INICIAL)));
+            Map<String, Integer> lugares = PosicionesFinales.lugares(participantes,
+                    List.copyOf(jugadores.keySet()), ganadores, Puntuacion.puntos(mapa, zonas));
+            Map<String, Integer> cambios = Elo.cambios(antes, lugares);
+
+            Map<String, ResultadoElo> resultados = new LinkedHashMap<>();
+            for (String jugador : participantes) {
+                resultados.put(jugador,
+                        ResultadoElo.de(jugador, lugares.get(jugador), antes.get(jugador), cambios.get(jugador)));
+            }
+            resultadosElo = resultados;
+            try {
+                RepositorioElo.Actual.repositorio.guardar(codigo, List.copyOf(resultados.values()));
+            } catch (RuntimeException e) {
+                System.err.println("[!] No se pudo guardar el ELO de la sala " + codigo + ": " + e.getMessage());
+            }
         }
 
         Vista vista(String usuario) {
@@ -142,7 +204,8 @@ public final class SalasMultijugador {
                     tablerosConfigurados(),
                     tableros.getOrDefault(usuario, List.of()), ronda, dados,
                     enOrden.stream().filter(this::yaNoDebeNada).toList(), copiaDeZonas(),
-                    comenzada ? meta() : 0, terminada, ganadores, porAbandono, tablerosFinales());
+                    comenzada ? meta() : 0, terminada, ganadores, porAbandono, tablerosFinales(),
+                    elosVisibles(), resultadosElo);
         }
 
         private Map<String, String> tablerosFinales() {
@@ -200,6 +263,7 @@ public final class SalasMultijugador {
                 if (alguienLlego || nadiePuedeJugar) {
                     terminada = true;
                     ganadores = Puntuacion.ganadores(puntos, jugadores.keySet());
+                    aplicarElo();
                     return;
                 }
             }
@@ -214,6 +278,7 @@ public final class SalasMultijugador {
                 terminada = true;
                 porAbandono = true;
                 ganadores = List.copyOf(jugadores.keySet());
+                aplicarElo();
             }
         }
 
@@ -264,6 +329,7 @@ public final class SalasMultijugador {
         }
         SACADOS_POR_INACTIVIDAD.remove(usuario);
         sala.jugadores.put(usuario, reloj.getAsLong());
+        sala.recordarElo(usuario);
         return Resultado.ok("Te uniste a la sala.", sala.vista(usuario));
     }
 

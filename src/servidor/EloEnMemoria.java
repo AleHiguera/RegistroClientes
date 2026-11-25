@@ -1,0 +1,47 @@
+package servidor;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** Guarda el ELO mientras el programa sigue abierto. Sirve para las pruebas, que no deben tocar la base de datos. */
+final class EloEnMemoria implements RepositorioElo {
+    private final Map<String, Integer> elos = new HashMap<>();
+    private final List<ResultadoElo> historial = new ArrayList<>();
+    private final List<String> salas = new ArrayList<>();
+
+    @Override
+    public synchronized int eloDe(String usuario) {
+        return elos.getOrDefault(clave(usuario), Elo.INICIAL);
+    }
+
+    @Override
+    public synchronized void guardar(String codigoSala, List<ResultadoElo> resultados) {
+        for (ResultadoElo resultado : resultados) {
+            elos.put(clave(resultado.usuario()), resultado.despues());
+            historial.add(resultado);
+        }
+        salas.add(codigoSala);
+    }
+
+    /** Para las pruebas: pone el ELO de un jugador como si ya hubiera jugado. */
+    synchronized void poner(String usuario, int elo) {
+        elos.put(clave(usuario), elo);
+    }
+
+    synchronized List<ResultadoElo> historial() {
+        return List.copyOf(historial);
+    }
+
+    /** Las salas guardadas, una vez por partida terminada. */
+    synchronized List<String> salasGuardadas() {
+        return List.copyOf(salas);
+    }
+
+    /** Los usuarios no distinguen mayúsculas, igual que en la base de datos. */
+    private static String clave(String usuario) {
+        return usuario.toLowerCase(Locale.ROOT);
+    }
+}

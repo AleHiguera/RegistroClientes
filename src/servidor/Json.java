@@ -64,7 +64,27 @@ final class Json {
                 + ",\"ganadores\":" + lista(sala.ganadores())
                 + ",\"porAbandono\":" + sala.porAbandono()
                 + ",\"tablerosFinales\":" + textos(sala.tablerosFinales())
+                + ",\"elos\":" + enteros(sala.elos())
+                + ",\"resultadosElo\":" + resultadosElo(sala.resultadosElo())
                 + "}";
+    }
+
+    /** Respuesta con el ELO de quien consulta. */
+    static String elo(String usuario, int elo) {
+        return "{\"ok\":true,\"mensaje\":\"ELO.\",\"usuario\":" + texto(usuario) + ",\"elo\":" + elo + "}";
+    }
+
+    private static String enteros(Map<String, Integer> valores) {
+        StringJoiner json = new StringJoiner(",", "{", "}");
+        valores.forEach((clave, valor) -> json.add(texto(clave) + ":" + valor));
+        return json.toString();
+    }
+
+    private static String resultadosElo(Map<String, ResultadoElo> resultados) {
+        StringJoiner json = new StringJoiner(",", "{", "}");
+        resultados.forEach((jugador, r) -> json.add(texto(jugador) + ":{\"lugar\":" + r.lugar()
+                + ",\"antes\":" + r.antes() + ",\"cambio\":" + r.cambio() + ",\"despues\":" + r.despues() + "}"));
+        return json.toString();
     }
 
     private static String textos(Map<String, String> textos) {

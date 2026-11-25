@@ -1,0 +1,178 @@
+package servidor;
+
+import static servidor.Pruebas.caso;
+import static servidor.Pruebas.cierto;
+import static servidor.Pruebas.iguales;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * El ELO guardado en una base de datos SQLite de verdad, en un archivo temporal que se borra al terminar. No toca
+ * clientes.db.
+ */
+final class PruebasEloBaseDatos {
+    private PruebasEloBaseDatos() {}
+
+    @FunctionalInterface
+    private interface ConBase {
+        void probar(EloEnBaseDatos.Conexiones conexiones) throws Exception;
+    }
+
+    /** Una base de datos nueva con la tabla de clientes como la creaba el servidor antes del ELO. */
+    private static void conBaseVieja(String nombre, ConBase prueba) {
+        caso(nombre, () -> {
+            Path archivo = Files.createTempFile("brilliant-elo-", ".db");
+            String url = "jdbc:sqlite:" + archivo;
+            EloEnBaseDatos.Conexiones conexiones = () -> DriverManager.getConnection(url);
+            try {
+                try (Connection c = conexiones.abrir(); Statement s = c.createStatement()) {
+                    s.execute("CREATE TABLE clientes (id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                            + "usuario TEXT NOT NULL UNIQUE COLLATE NOCASE, nombre TEXT NOT NULL,"
+                            + "correo TEXT NOT NULL UNIQUE COLLATE NOCASE, password_hash TEXT NOT NULL,"
+                            + "fecha_registro TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))");
+                }
+                prueba.probar(conexiones);
+            } finally {
+                Files.deleteIfExists(archivo);
+            }
+        });
+    }
+
+    private static void cuenta(EloEnBaseDatos.Conexiones conexiones, String usuario) throws SQLException {
+        try (Connection c = conexiones.abrir();
+             PreparedStatement p = c.prepareStatement(
+                     "INSERT INTO clientes (usuario, nombre, correo, password_hash) VALUES (?, ?, ?, 'x')")) {
+            p.setString(1, usuario);
+            p.setString(2, usuario);
+            p.setString(3, usuario + "@correo.com");
+            p.executeUpdate();
+        }
+    }
+
+    private static void preparar(EloEnBaseDatos.Conexiones conexiones) throws SQLException {
+        try (Connection c = conexiones.abrir()) {
+            EloEnBaseDatos.prepararEsquema(c);
+        }
+    }
+
+    /** Las filas del historial como texto: "usuario sala lugar antes cambio despues". */
+    private static List<String> historial(EloEnBaseDatos.Conexiones conexiones) throws SQLException {
+        List<String> filas = new ArrayList<>();
+        try (Connection c = conexiones.abrir(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT * FROM historial_elo ORDER BY id")) {
+            while (r.next()) {
+                filas.add(r.getString("usuario") + " " + r.getString("sala") + " " + r.getInt("lugar") + " "
+                        + r.getInt("antes") + " " + r.getInt("cambio") + " " + r.getInt("despues")
+                        + (r.getString("fecha").isBlank() ? " sin fecha" : ""));
+            }
+        }
+        return filas;
+    }
+
+    static void ejecutar() {
+        conBaseVieja("BD: las cuentas que ya existían empiezan con 1000 de ELO", conexiones -> {
+            cuenta(conexiones, "ana");
+            preparar(conexiones);
+            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("ana"));
+        });
+
+        conBaseVieja("BD: una cuenta nueva también empieza con 1000", conexiones -> {
+            preparar(conexiones);
+            cuenta(conexiones, "luis");
+            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("luis"));
+        });
+
+        conBaseVieja("BD: preparar la base dos veces no rompe nada ni reinicia el ELO", conexiones -> {
+            cuenta(conexiones, "ana");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16)));
+            preparar(conexiones);
+            iguales(1016, elo.eloDe("ana"));
+        });
+
+        conBaseVieja("BD: un usuario que no existe tiene el ELO inicial", conexiones -> {
+            preparar(conexiones);
+            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("nadie"));
+        });
+
+        conBaseVieja("BD: guardar deja el ELO nuevo de cada jugador", conexiones -> {
+            cuenta(conexiones, "ana");
+            cuenta(conexiones, "luis");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16), ResultadoElo.de("luis", 2, 1000, -16)));
+            iguales(1016, elo.eloDe("ana"));
+            iguales(984, elo.eloDe("luis"));
+        });
+
+        conBaseVieja("BD: el ELO se conserva para la siguiente partida", conexiones -> {
+            cuenta(conexiones, "ana");
+            preparar(conexiones);
+            new EloEnBaseDatos(conexiones).guardar("P1", List.of(ResultadoElo.de("ana", 1, 1000, 16)));
+            // Otro objeto, como al reiniciar el servidor.
+            var otro = new EloEnBaseDatos(conexiones);
+            iguales(1016, otro.eloDe("ana"));
+            otro.guardar("P2", List.of(ResultadoElo.de("ana", 1, 1016, 15)));
+            iguales(1031, new EloEnBaseDatos(conexiones).eloDe("ana"));
+        });
+
+        conBaseVieja("BD: cada partida queda en el historial de cada jugador", conexiones -> {
+            cuenta(conexiones, "ana");
+            cuenta(conexiones, "luis");
+            preparar(conexiones);
+            new EloEnBaseDatos(conexiones).guardar("ABC234",
+                    List.of(ResultadoElo.de("ana", 1, 1000, 16), ResultadoElo.de("luis", 2, 1000, -16)));
+            iguales(List.of("ana ABC234 1 1000 16 1016", "luis ABC234 2 1000 -16 984"), historial(conexiones));
+        });
+
+        conBaseVieja("BD: el usuario se encuentra sin importar mayúsculas", conexiones -> {
+            cuenta(conexiones, "Ana");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16)));
+            iguales(1016, elo.eloDe("ANA"));
+        });
+
+        conBaseVieja("BD: si algo falla al guardar, no queda nada a medias", conexiones -> {
+            cuenta(conexiones, "ana");
+            cuenta(conexiones, "luis");
+            preparar(conexiones);
+            // Sin la tabla del historial, guardar falla después de cambiar el ELO de ana.
+            try (Connection c = conexiones.abrir(); Statement s = c.createStatement()) {
+                s.execute("DROP TABLE historial_elo");
+            }
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16), ResultadoElo.de("luis", 2, 1000, -16)));
+            iguales(1000, elo.eloDe("ana"));
+            iguales(1000, elo.eloDe("luis"));
+        });
+
+        caso("BD: sin conexión, el ELO que se lee es el inicial y guardar no rompe nada", () -> {
+            var elo = new EloEnBaseDatos(() -> {
+                throw new SQLException("sin base de datos");
+            });
+            iguales(1000, elo.eloDe("ana"));
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16)));
+            cierto(true, "");
+        });
+
+        caso("Memoria: empieza con 1000, guarda y no distingue mayúsculas", () -> {
+            var elo = new EloEnMemoria();
+            iguales(1000, elo.eloDe("ana"));
+            elo.guardar("ABC234", List.of(ResultadoElo.de("Ana", 1, 1000, 16)));
+            iguales(1016, elo.eloDe("ana"));
+            iguales(List.of("ABC234"), elo.salasGuardadas());
+            iguales(1, elo.historial().size());
+        });
+    }
+}

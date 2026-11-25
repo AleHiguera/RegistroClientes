@@ -30,6 +30,7 @@ public class ServidorAuth {
 
         try {
             BaseDatos.inicializar();
+            RepositorioElo.Actual.repositorio = new EloEnBaseDatos(BaseDatos::conectar);
             KeyStore keystore = cargarOCrearKeystore();
             SSLContext tls = crearContextoTls(keystore);
 
