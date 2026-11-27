@@ -13,6 +13,9 @@ final class PruebasEloEnSalas {
     /** La zona amarilla del Mapa 1: el primero en llenarla gana 8 puntos. */
     private static final int AMARILLA = 1;
 
+    /** Las pruebas de la fórmula usan jugadores que ya llevan ELO, lejos del piso de 0. */
+    private static final int VETERANO = 1000;
+
     private static EloEnMemoria elo;
 
     private PruebasEloEnSalas() {}
@@ -22,11 +25,20 @@ final class PruebasEloEnSalas {
         void probar() throws Exception;
     }
 
-    /** Cada prueba con su propio ELO en memoria, y al terminar se deja como estaba. */
+    /** Cada prueba con su propio ELO en memoria (todos con [VETERANO]), y al terminar se deja como estaba. */
     private static void conElo(String nombre, Prueba prueba) {
+        conElo(nombre, new EloEnMemoria(VETERANO), prueba);
+    }
+
+    /** Igual, pero con jugadores nuevos que empiezan con el ELO inicial (0). */
+    private static void conNuevos(String nombre, Prueba prueba) {
+        conElo(nombre, new EloEnMemoria(), prueba);
+    }
+
+    private static void conElo(String nombre, EloEnMemoria repositorio, Prueba prueba) {
         caso(nombre, () -> {
             RepositorioElo anterior = RepositorioElo.Actual.repositorio;
-            elo = new EloEnMemoria();
+            elo = repositorio;
             RepositorioElo.Actual.repositorio = elo;
             try {
                 prueba.probar();
@@ -65,6 +77,48 @@ final class PruebasEloEnSalas {
     }
 
     static void ejecutar() {
+        conNuevos("ELO en sala: los jugadores nuevos se ven con 0", () -> {
+            String codigo = SalasMultijugador.crear("na1", 1, 2).sala().codigo();
+            SalasMultijugador.unirse("na2", codigo);
+            iguales(Map.of("na1", 0, "na2", 0), sala("na1", codigo).elos());
+        });
+
+        conNuevos("ELO en sala: entre nuevos, quien gana sube 16 y quien pierde se queda en 0", () -> {
+            String codigo = enJuego("nb1", "nb2");
+            terminarCon(codigo, "nb1", "nb2");
+            var resultados = sala("nb1", codigo).resultadosElo();
+            iguales(ResultadoElo.de("nb1", 1, 0, 16), resultados.get("nb1"));
+            iguales(ResultadoElo.de("nb2", 2, 0, 0), resultados.get("nb2"));
+            iguales(16, elo.eloDe("nb1"));
+            iguales(0, elo.eloDe("nb2"));
+        });
+
+        conNuevos("ELO en sala: con poco ELO, al perder solo se pierde lo que se tiene", () -> {
+            elo.poner("nc2", 5);
+            String codigo = enJuego("nc1", "nc2");
+            terminarCon(codigo, "nc1", "nc2");
+            iguales(0, elo.eloDe("nc2"));
+            iguales(-5, sala("nc1", codigo).resultadosElo().get("nc2").cambio());
+        });
+
+        conNuevos("ELO en sala: quien abandona con 0 se queda en 0", () -> {
+            String codigo = enJuego("nd1", "nd2", "nd3");
+            SalasMultijugador.salir("nd3", codigo);
+            terminarCon(codigo, "nd1", "nd2");
+            iguales(0, elo.eloDe("nd3"));
+        });
+
+        conNuevos("ELO en sala: partida tras partida el ganador sigue subiendo", () -> {
+            for (int partida = 1; partida <= 3; partida++) {
+                String codigo = enJuego("ne1", "ne2");
+                terminarCon(codigo, "ne1", "ne2");
+                SalasMultijugador.salir("ne1", codigo);
+                SalasMultijugador.salir("ne2", codigo);
+            }
+            cierto(elo.eloDe("ne1") > 32, "ne1 quedó con " + elo.eloDe("ne1"));
+            iguales(0, elo.eloDe("ne2"));
+        });
+
         conElo("ELO en sala: la sala de espera muestra el ELO de cada jugador", () -> {
             elo.poner("ea2", 1100);
             String codigo = SalasMultijugador.crear("ea1", 1, 3).sala().codigo();

@@ -15,9 +15,13 @@ import java.util.Map;
  * sin importar cuántos jugaran. Los pares son simétricos (lo que uno gana el otro lo pierde), por eso la suma de los
  * cambios es cero antes de redondear. Se redondea al entero más cercano, alejándose del cero en las mitades, para que
  * dos jugadores en la misma situación reciban exactamente lo mismo con signo contrario.
+ *
+ * Se empieza en 0 y el ELO nunca baja de [MINIMO]: si alguien perdería más de lo que tiene, se queda en 0 y solo
+ * pierde lo que tenía. Los demás reciben su cambio completo.
  */
 final class Elo {
-    static final int INICIAL = 1000;
+    static final int INICIAL = 0;
+    static final int MINIMO = 0;
     static final int K = 32;
     static final int MIN_JUGADORES = 2;
     static final int MAX_JUGADORES = 6;
@@ -57,9 +61,14 @@ final class Elo {
                             - esperado(elos.get(jugador), elos.get(rival));
                 }
             }
-            cambios.put(jugador, redondear(K * suma / (cantidad - 1)));
+            cambios.put(jugador, conPiso(elos.get(jugador), redondear(K * suma / (cantidad - 1))));
         }
         return cambios;
+    }
+
+    /** El cambio recortado para que [antes] + cambio no baje de [MINIMO]. */
+    static int conPiso(int antes, int cambio) {
+        return Math.max(cambio, MINIMO - antes);
     }
 
     /** Al entero más cercano; las mitades se alejan del cero, igual para positivos y negativos. */

@@ -57,10 +57,66 @@ final class PruebasElo {
 
     static void ejecutar() {
         // --- Configuración ---
-        caso("ELO: se empieza con 1000 y K vale 32", () -> {
-            iguales(1000, Elo.INICIAL);
+        caso("ELO: se empieza con 0, nunca baja de 0 y K vale 32", () -> {
+            iguales(0, Elo.INICIAL);
+            iguales(0, Elo.MINIMO);
             iguales(32, Elo.K);
         });
+
+        // --- Piso en 0 ---
+        caso("ELO piso: si alcanza, el cambio queda igual", () -> iguales(-16, Elo.conPiso(100, -16)));
+
+        caso("ELO piso: con justo lo que pierde, queda en 0", () -> iguales(-16, Elo.conPiso(16, -16)));
+
+        caso("ELO piso: si perdería más de lo que tiene, solo pierde lo que tenía", () ->
+                iguales(-5, Elo.conPiso(5, -16)));
+
+        caso("ELO piso: con 0 no pierde nada", () -> iguales(0, Elo.conPiso(0, -16)));
+
+        caso("ELO piso: lo que se gana nunca se recorta", () -> {
+            iguales(16, Elo.conPiso(0, 16));
+            iguales(0, Elo.conPiso(0, 0));
+        });
+
+        caso("ELO piso: dos jugadores nuevos: el ganador sube 16 y el perdedor se queda en 0", () ->
+                iguales(de("ana", 16, "luis", 0), Elo.cambios(de("ana", 0, "luis", 0), de("ana", 1, "luis", 2))));
+
+        caso("ELO piso: empatar entre nuevos no cambia nada", () ->
+                iguales(de("ana", 0, "luis", 0), Elo.cambios(de("ana", 0, "luis", 0), de("ana", 1, "luis", 1))));
+
+        caso("ELO piso: con 5 y perdiendo 16, pierde solo 5; el ganador recibe todo", () ->
+                iguales(de("ana", 16, "luis", -5), Elo.cambios(de("ana", 5, "luis", 5), de("ana", 1, "luis", 2))));
+
+        caso("ELO piso: tres nuevos: el primero sube, el segundo y el último se quedan en 0", () ->
+                iguales(de("j1", 16, "j2", 0, "j3", 0), Elo.cambios(todosCon(3, 0), enOrden(3))));
+
+        caso("ELO piso: seis nuevos en orden: solo los de la mitad de arriba suben", () -> {
+            var cambios = Elo.cambios(todosCon(6, 0), enOrden(6));
+            iguales(16, cambios.get("j1"));
+            cierto(cambios.get("j2") > 0 && cambios.get("j3") > 0, cambios.toString());
+            for (String perdedor : List.of("j4", "j5", "j6")) {
+                iguales(0, cambios.get(perdedor));
+            }
+        });
+
+        caso("ELO piso: partidas al azar desde 0: nadie queda nunca debajo de 0", () -> {
+            Random azar = new Random(7);
+            Map<String, Integer> elos = todosCon(4, 0);
+            for (int partida = 0; partida < 500; partida++) {
+                List<Integer> orden = new ArrayList<>(List.of(1, 2, 3, 4));
+                Collections.shuffle(orden, azar);
+                Map<String, Integer> lugares = new LinkedHashMap<>();
+                for (int i = 0; i < 4; i++) {
+                    lugares.put("j" + (i + 1), orden.get(i));
+                }
+                Elo.cambios(elos, lugares).forEach((jugador, cambio) -> elos.merge(jugador, cambio, Integer::sum));
+                elos.values().forEach(valor -> cierto(valor >= 0, "quedó en " + valor));
+            }
+        });
+
+        caso("ELO piso: con ELO alto la fórmula es la de siempre (no recorta)", () ->
+                iguales(de("ana", 16, "luis", -16),
+                        Elo.cambios(de("ana", 1000, "luis", 1000), de("ana", 1, "luis", 2))));
 
         // --- Esperado y resultado de un par ---
         caso("ELO: con el mismo ELO se espera la mitad", () -> iguales(0.5, Elo.esperado(1000, 1000)));

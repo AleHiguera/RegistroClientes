@@ -58,6 +58,17 @@ final class PruebasEloBaseDatos {
         }
     }
 
+    /** Como quedaba la base con el ELO inicial de antes: la columna con 1000 y estas cuentas en 1000. */
+    private static void conColumnaDe1000(EloEnBaseDatos.Conexiones conexiones, String... usuarios)
+            throws SQLException {
+        try (Connection c = conexiones.abrir(); Statement s = c.createStatement()) {
+            s.execute("ALTER TABLE clientes ADD COLUMN elo INTEGER NOT NULL DEFAULT 1000");
+        }
+        for (String usuario : usuarios) {
+            cuenta(conexiones, usuario);
+        }
+    }
+
     private static void preparar(EloEnBaseDatos.Conexiones conexiones) throws SQLException {
         try (Connection c = conexiones.abrir()) {
             EloEnBaseDatos.prepararEsquema(c);
@@ -79,16 +90,42 @@ final class PruebasEloBaseDatos {
     }
 
     static void ejecutar() {
-        conBaseVieja("BD: las cuentas que ya existían empiezan con 1000 de ELO", conexiones -> {
+        conBaseVieja("BD: las cuentas que ya existían empiezan con 0 de ELO", conexiones -> {
             cuenta(conexiones, "ana");
             preparar(conexiones);
-            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("ana"));
+            iguales(0, new EloEnBaseDatos(conexiones).eloDe("ana"));
         });
 
-        conBaseVieja("BD: una cuenta nueva también empieza con 1000", conexiones -> {
+        conBaseVieja("BD: una cuenta nueva también empieza con 0", conexiones -> {
             preparar(conexiones);
             cuenta(conexiones, "luis");
-            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("luis"));
+            iguales(0, new EloEnBaseDatos(conexiones).eloDe("luis"));
+        });
+
+        conBaseVieja("BD: una base preparada con 1000 y sin partidas pasa a 0", conexiones -> {
+            conColumnaDe1000(conexiones, "ana", "luis");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            iguales(0, elo.eloDe("ana"));
+            iguales(0, elo.eloDe("luis"));
+        });
+
+        conBaseVieja("BD: si ya se jugó con ELO, preparar no le quita nada a nadie", conexiones -> {
+            conColumnaDe1000(conexiones, "ana", "luis");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 0, 16), ResultadoElo.de("luis", 2, 0, 0)));
+            preparar(conexiones);
+            iguales(16, elo.eloDe("ana"));
+            iguales(0, elo.eloDe("luis"));
+        });
+
+        conBaseVieja("BD: reiniciar a 0 sin partidas se puede hacer varias veces", conexiones -> {
+            conColumnaDe1000(conexiones, "ana");
+            preparar(conexiones);
+            preparar(conexiones);
+            iguales(0, new EloEnBaseDatos(conexiones).eloDe("ana"));
+            iguales(List.of(), historial(conexiones));
         });
 
         conBaseVieja("BD: preparar la base dos veces no rompe nada ni reinicia el ELO", conexiones -> {
@@ -102,7 +139,7 @@ final class PruebasEloBaseDatos {
 
         conBaseVieja("BD: un usuario que no existe tiene el ELO inicial", conexiones -> {
             preparar(conexiones);
-            iguales(1000, new EloEnBaseDatos(conexiones).eloDe("nadie"));
+            iguales(Elo.INICIAL, new EloEnBaseDatos(conexiones).eloDe("nadie"));
         });
 
         conBaseVieja("BD: guardar deja el ELO nuevo de cada jugador", conexiones -> {
@@ -152,27 +189,34 @@ final class PruebasEloBaseDatos {
                 s.execute("DROP TABLE historial_elo");
             }
             var elo = new EloEnBaseDatos(conexiones);
-            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16), ResultadoElo.de("luis", 2, 1000, -16)));
-            iguales(1000, elo.eloDe("ana"));
-            iguales(1000, elo.eloDe("luis"));
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 0, 16), ResultadoElo.de("luis", 2, 0, 0)));
+            iguales(0, elo.eloDe("ana"));
+            iguales(0, elo.eloDe("luis"));
         });
 
         caso("BD: sin conexión, el ELO que se lee es el inicial y guardar no rompe nada", () -> {
             var elo = new EloEnBaseDatos(() -> {
                 throw new SQLException("sin base de datos");
             });
-            iguales(1000, elo.eloDe("ana"));
-            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 1000, 16)));
+            iguales(Elo.INICIAL, elo.eloDe("ana"));
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 0, 16)));
             cierto(true, "");
         });
 
-        caso("Memoria: empieza con 1000, guarda y no distingue mayúsculas", () -> {
+        caso("Memoria: empieza con 0, guarda y no distingue mayúsculas", () -> {
             var elo = new EloEnMemoria();
-            iguales(1000, elo.eloDe("ana"));
-            elo.guardar("ABC234", List.of(ResultadoElo.de("Ana", 1, 1000, 16)));
-            iguales(1016, elo.eloDe("ana"));
+            iguales(0, elo.eloDe("ana"));
+            elo.guardar("ABC234", List.of(ResultadoElo.de("Ana", 1, 0, 16)));
+            iguales(16, elo.eloDe("ana"));
             iguales(List.of("ABC234"), elo.salasGuardadas());
             iguales(1, elo.historial().size());
+        });
+
+        caso("Memoria: para las pruebas se puede empezar con otro ELO", () -> {
+            var elo = new EloEnMemoria(1000);
+            iguales(1000, elo.eloDe("ana"));
+            elo.poner("luis", 3);
+            iguales(3, elo.eloDe("luis"));
         });
     }
 }

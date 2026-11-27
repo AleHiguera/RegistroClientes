@@ -43,6 +43,23 @@ final class EloEnBaseDatos implements RepositorioElo {
                     "despues INTEGER NOT NULL," +
                     "fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')))");
         }
+        reiniciarSiNadieHaJugado(conexion);
+    }
+
+    /**
+     * Mientras no se haya jugado ninguna partida con ELO, todas las cuentas tienen el ELO inicial. Así una base que se
+     * preparó cuando el inicial era otro (por ejemplo 1000) pasa al inicial de ahora sin perder nada de nadie.
+     */
+    static void reiniciarSiNadieHaJugado(Connection conexion) throws SQLException {
+        try (Statement stmt = conexion.createStatement();
+             ResultSet partidas = stmt.executeQuery("SELECT COUNT(*) FROM historial_elo")) {
+            if (partidas.next() && partidas.getInt(1) > 0) {
+                return;
+            }
+        }
+        try (Statement stmt = conexion.createStatement()) {
+            stmt.executeUpdate("UPDATE clientes SET elo = " + Elo.INICIAL + " WHERE elo <> " + Elo.INICIAL);
+        }
     }
 
     private static boolean tieneColumna(Connection conexion, String tabla, String columna) throws SQLException {

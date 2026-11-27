@@ -50,7 +50,8 @@ public final class GestorCuentas {
         }
 
         String hash = BCrypt.hashpw(password, BCrypt.gensalt(COSTO_BCRYPT));
-        String sql = "INSERT INTO clientes (usuario, nombre, correo, password_hash) VALUES (?, ?, ?, ?)";
+        String sql = "INSERT INTO clientes (usuario, nombre, correo, password_hash, elo) VALUES (?, ?, ?, ?, "
+                + Elo.INICIAL + ")";
         try (Connection conn = BaseDatos.conectar();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
 

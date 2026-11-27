@@ -11,10 +11,20 @@ final class EloEnMemoria implements RepositorioElo {
     private final Map<String, Integer> elos = new HashMap<>();
     private final List<ResultadoElo> historial = new ArrayList<>();
     private final List<String> salas = new ArrayList<>();
+    private final int inicial;
+
+    EloEnMemoria() {
+        this(Elo.INICIAL);
+    }
+
+    /** Para las pruebas: todos los que todavía no tienen ELO guardado empiezan con [inicial]. */
+    EloEnMemoria(int inicial) {
+        this.inicial = inicial;
+    }
 
     @Override
     public synchronized int eloDe(String usuario) {
-        return elos.getOrDefault(clave(usuario), Elo.INICIAL);
+        return elos.getOrDefault(clave(usuario), inicial);
     }
 
     @Override
