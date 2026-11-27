@@ -24,6 +24,7 @@ public final class Pruebas {
         PruebasPosicionesFinales.ejecutar();
         PruebasEloBaseDatos.ejecutar();
         PruebasEloEnSalas.ejecutar();
+        PruebasSalonFama.ejecutar();
         PruebasPuntuacion.ejecutar();
 
         System.out.println("\n" + correctas + " correctas, " + fallidas + " fallidas");

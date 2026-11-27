@@ -296,6 +296,11 @@ final class PruebasEloEnSalas {
                 public void guardar(String codigoSala, List<ResultadoElo> resultados) {
                     throw new IllegalStateException("sin base de datos");
                 }
+
+                @Override
+                public Map<String, Integer> todos() {
+                    return Map.of();
+                }
             };
             String codigo = enJuego("eq1", "eq2");
             terminarCon(codigo, "eq1", "eq2");

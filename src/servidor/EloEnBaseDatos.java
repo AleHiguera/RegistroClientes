@@ -5,7 +5,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Guarda el ELO en la base de datos: el actual en la columna [elo] de cada cuenta y cada partida en [historial_elo].
@@ -86,6 +88,22 @@ final class EloEnBaseDatos implements RepositorioElo {
             System.err.println("[DB] Error al leer el ELO de " + usuario + ": " + e.getMessage());
             return Elo.INICIAL;
         }
+    }
+
+    @Override
+    public Map<String, Integer> todos() {
+        Map<String, Integer> elos = new LinkedHashMap<>();
+        try (Connection conexion = conexiones.abrir();
+             Statement consulta = conexion.createStatement();
+             ResultSet filas = consulta.executeQuery("SELECT usuario, elo FROM clientes")) {
+            while (filas.next()) {
+                elos.put(filas.getString("usuario"), filas.getInt("elo"));
+            }
+        } catch (SQLException e) {
+            System.err.println("[DB] Error al leer el Salón de la Fama: " + e.getMessage());
+            return Map.of();
+        }
+        return elos;
     }
 
     @Override

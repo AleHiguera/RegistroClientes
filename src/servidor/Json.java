@@ -74,6 +74,20 @@ final class Json {
         return "{\"ok\":true,\"mensaje\":\"ELO.\",\"usuario\":" + texto(usuario) + ",\"elo\":" + elo + "}";
     }
 
+    /** El Salón de la Fama: los primeros, el puesto de quien consulta si quedó fuera (o null) y cuántos son. */
+    static String salonFama(SalonFama.Ranking ranking) {
+        StringJoiner top = new StringJoiner(",", "[", "]");
+        ranking.top().forEach(puesto -> top.add(puesto(puesto)));
+        return "{\"ok\":true,\"mensaje\":\"Salón de la Fama.\",\"top\":" + top
+                + ",\"yo\":" + (ranking.yo() == null ? "null" : puesto(ranking.yo()))
+                + ",\"jugadores\":" + ranking.jugadores() + "}";
+    }
+
+    private static String puesto(SalonFama.Puesto puesto) {
+        return "{\"lugar\":" + puesto.lugar() + ",\"usuario\":" + texto(puesto.usuario())
+                + ",\"elo\":" + puesto.elo() + "}";
+    }
+
     private static String enteros(Map<String, Integer> valores) {
         StringJoiner json = new StringJoiner(",", "{", "}");
         valores.forEach((clave, valor) -> json.add(texto(clave) + ":" + valor));

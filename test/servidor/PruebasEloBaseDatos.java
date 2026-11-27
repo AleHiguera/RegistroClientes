@@ -212,6 +212,32 @@ final class PruebasEloBaseDatos {
             iguales(1, elo.historial().size());
         });
 
+        conBaseVieja("BD: el Salón lee el ELO de todos los registrados, aunque no hayan jugado", conexiones -> {
+            cuenta(conexiones, "Ana");
+            cuenta(conexiones, "luis");
+            preparar(conexiones);
+            var elo = new EloEnBaseDatos(conexiones);
+            elo.guardar("ABC234", List.of(ResultadoElo.de("ana", 1, 0, 16)));
+            iguales(java.util.Map.of("Ana", 16, "luis", 0), elo.todos());
+        });
+
+        conBaseVieja("BD: sin cuentas el Salón está vacío", conexiones -> {
+            preparar(conexiones);
+            iguales(java.util.Map.of(), new EloEnBaseDatos(conexiones).todos());
+        });
+
+        caso("BD: sin conexión el Salón queda vacío y no rompe nada", () -> iguales(java.util.Map.of(),
+                new EloEnBaseDatos(() -> {
+                    throw new SQLException("sin base de datos");
+                }).todos()));
+
+        caso("Memoria: el Salón tiene a quienes ya tienen ELO, escritos como llegaron", () -> {
+            var elo = new EloEnMemoria();
+            elo.poner("Ana", 5);
+            elo.guardar("P1", List.of(ResultadoElo.de("luis", 1, 0, 16), ResultadoElo.de("ana", 2, 5, -5)));
+            iguales(java.util.Map.of("Ana", 0, "luis", 16), elo.todos());
+        });
+
         caso("Memoria: para las pruebas se puede empezar con otro ELO", () -> {
             var elo = new EloEnMemoria(1000);
             iguales(1000, elo.eloDe("ana"));

@@ -95,6 +95,7 @@ public final class ServidorWeb {
         servidor.createContext("/api/registro", api(ServidorWeb::registrar));
         servidor.createContext("/api/latido", api(ServidorWeb::latido));
         servidor.createContext("/api/elo", api(ServidorWeb::consultarElo));
+        servidor.createContext("/api/salon-fama", api(ServidorWeb::consultarSalonFama));
         servidor.createContext("/api/logout", api(ServidorWeb::cerrarSesion));
         servidor.createContext("/api/partida/crear", api(ServidorWeb::crearPartida));
         servidor.createContext("/api/partida/unirse", api(enSala(SalasMultijugador::unirse)));
@@ -230,6 +231,16 @@ public final class ServidorWeb {
         }
         enviar(intercambio, 200, "application/json", Json.elo(sesion.usuario,
                 RepositorioElo.Actual.repositorio.eloDe(sesion.usuario)));
+    }
+
+    private static void consultarSalonFama(HttpExchange intercambio) throws IOException {
+        SesionWeb sesion = sesionActiva(intercambio);
+        if (sesion == null) {
+            return;
+        }
+        RepositorioElo elo = RepositorioElo.Actual.repositorio;
+        enviar(intercambio, 200, "application/json",
+                Json.salonFama(SalonFama.para(elo.todos(), sesion.usuario, elo.eloDe(sesion.usuario))));
     }
 
     /** Si el usuario sigue enviando latidos desde alguna sesión web. */
