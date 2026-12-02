@@ -1221,5 +1221,59 @@ final class PruebasSalasMultijugador {
             cierto(vista.terminada(), "no terminó");
             iguales(Map.of(), vista.tablerosFinales());
         });
+
+        caso("Antes de comenzar no se ve el tablero de nadie", () -> {
+            String codigo = comenzada("w91", 2);
+            SalasMultijugador.finalizarTablero("w91", codigo, ORDEN, "1234560" + "0".repeat(42));
+            iguales(Map.of(), sala("b91", codigo).tablerosEnJuego());
+        });
+
+        caso("En la ronda 1 se ven los tableros iniciales de los demás, no el propio", () -> {
+            String codigo = comenzada("w97", 2);
+            String deW2 = "1234560" + "0".repeat(42);
+            String deB2 = "6543210" + "0".repeat(42);
+            SalasMultijugador.finalizarTablero("w97", codigo, ORDEN, deW2);
+            SalasMultijugador.finalizarTablero("b97", codigo, OTRO_ORDEN, deB2);
+            iguales(1, sala("w97", codigo).ronda());
+            iguales(Map.of("b97", deB2), sala("w97", codigo).tablerosEnJuego());
+            iguales(Map.of("w97", deW2), sala("b97", codigo).tablerosEnJuego());
+        });
+
+        caso("Lo que alguien mueve en la ronda en curso no se ve hasta cerrarla", () -> {
+            String codigo = comenzada("w93", 2);
+            String inicialW3 = "1234560" + "0".repeat(42);
+            SalasMultijugador.finalizarTablero("w93", codigo, ORDEN, inicialW3);
+            SalasMultijugador.finalizarTablero("b93", codigo, OTRO_ORDEN, "6543210" + "0".repeat(42));
+            String movioW3 = "1234561" + "0".repeat(42);
+            SalasMultijugador.terminarTurno("w93", codigo, 1, false, null, movioW3);
+            // b3 aún no juega la ronda 1: sigue viendo el tablero de w3 como empezó.
+            iguales(inicialW3, sala("b93", codigo).tablerosEnJuego().get("w93"));
+
+            SalasMultijugador.terminarTurno("b93", codigo, 1, false, null, "6543212" + "0".repeat(42));
+            // Ya se cerró la ronda 1 y se lanzó la 2: ahora sí se ve.
+            iguales(2, sala("b93", codigo).ronda());
+            iguales(movioW3, sala("b93", codigo).tablerosEnJuego().get("w93"));
+        });
+
+        caso("Con tres jugadores cada uno ve a los otros dos, en orden", () -> {
+            String codigo = enJuegoDeTres("w94", "x94", "y94");
+            SalasMultijugador.terminarTurno("w94", codigo, 1, false, null, "1".repeat(48) + "0");
+            SalasMultijugador.terminarTurno("x94", codigo, 1, false, null, "2".repeat(48) + "0");
+            SalasMultijugador.terminarTurno("y94", codigo, 1, false, null, "3".repeat(48) + "0");
+            var deX4 = sala("x94", codigo).tablerosEnJuego();
+            iguales(List.of("w94", "y94"), List.copyOf(deX4.keySet()));
+            iguales("1".repeat(48) + "0", deX4.get("w94"));
+            iguales("3".repeat(48) + "0", deX4.get("y94"));
+        });
+
+        caso("Al terminar ya no van los tableros en juego, sino los finales", () -> {
+            String codigo = enJuego("w95", 2);
+            SalasMultijugador.terminarTurno("w95", codigo, 1, true, null, "1".repeat(49));
+            SalasMultijugador.terminarTurno("b95", codigo, 1, true, null, "2".repeat(49));
+            var vista = sala("w95", codigo);
+            cierto(vista.terminada(), "no terminó");
+            iguales(Map.of(), vista.tablerosEnJuego());
+            iguales("2".repeat(49), vista.tablerosFinales().get("b95"));
+        });
     }
 }

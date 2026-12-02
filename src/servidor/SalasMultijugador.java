@@ -71,13 +71,29 @@ public final class SalasMultijugador {
      * (también de quien abandonó), en el orden en que entraron; solo se envía con la partida terminada, para que
      * nadie vea el tablero de otro mientras se juega. [elos] es el ELO de cada jugador (el de antes de la partida,
      * también de quien abandonó) y [resultadosElo], con la partida terminada, cómo le cambió a cada uno.
+     * [tablerosEnJuego] es, mientras se juega, cómo quedó el tablero de cada uno de los demás al terminar la ronda
+     * anterior (el propio no va: la app ya lo tiene). Se actualiza al cerrar cada ronda y no al mover, para que
+     * nadie copie el movimiento de otro en la ronda en curso: todos juegan con los mismos dados.
      */
     public record Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
                         List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
                         List<Integer> miTablero, int ronda, List<Integer> dados, List<String> jugaron,
                         Map<Integer, Map<String, Integer>> zonas, int meta, boolean terminada,
                         List<String> ganadores, boolean porAbandono, Map<String, String> tablerosFinales,
-                        Map<String, Integer> elos, Map<String, ResultadoElo> resultadosElo) {
+                        Map<String, Integer> elos, Map<String, ResultadoElo> resultadosElo,
+                        Map<String, String> tablerosEnJuego) {
+        /** Sin los tableros de los demás durante la partida. */
+        public Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
+                     List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
+                     List<Integer> miTablero, int ronda, List<Integer> dados, List<String> jugaron,
+                     Map<Integer, Map<String, Integer>> zonas, int meta, boolean terminada,
+                     List<String> ganadores, boolean porAbandono, Map<String, String> tablerosFinales,
+                     Map<String, Integer> elos, Map<String, ResultadoElo> resultadosElo) {
+            this(codigo, mapa, capacidad, anfitrion, jugadores, listos, comenzada, finalizados, configurada,
+                    miTablero, ronda, dados, jugaron, zonas, meta, terminada, ganadores, porAbandono,
+                    tablerosFinales, elos, resultadosElo, Map.of());
+        }
+
         /** Sin tableros finales ni ELO: así se arma en las pruebas que no los usan. */
         public Vista(String codigo, int mapa, int capacidad, String anfitrion, List<String> jugadores,
                      List<String> listos, boolean comenzada, List<String> finalizados, boolean configurada,
@@ -137,6 +153,8 @@ public final class SalasMultijugador {
         private List<String> participantes = List.of();
         // usuario → su último tablero (ver [TableroEnviado]); se conserva aunque abandone.
         private final Map<String, String> ultimosTableros = new HashMap<>();
+        // Cómo iba el tablero de cada uno al cerrar la ronda anterior: lo que los demás ven mientras se juega.
+        private Map<String, String> tablerosDeLaRonda = Map.of();
         // usuario → su ELO al entrar a la sala, que es el de antes de la partida; se conserva aunque salga.
         private final Map<String, Integer> elos = new LinkedHashMap<>();
         // Con la partida terminada: cómo le cambió el ELO a cada uno de los que empezaron.
@@ -205,7 +223,32 @@ public final class SalasMultijugador {
                     tableros.getOrDefault(usuario, List.of()), ronda, dados,
                     enOrden.stream().filter(this::yaNoDebeNada).toList(), copiaDeZonas(),
                     comenzada ? meta() : 0, terminada, ganadores, porAbandono, tablerosFinales(),
-                    elosVisibles(), resultadosElo);
+                    elosVisibles(), resultadosElo, tablerosEnJuego(usuario));
+        }
+
+        /** Mientras se juega, los tableros de los demás tal como quedaron al cerrar la ronda anterior. */
+        private Map<String, String> tablerosEnJuego(String usuario) {
+            Map<String, String> ajenos = new LinkedHashMap<>();
+            if (comenzada && !terminada) {
+                tablerosDeLaRonda.forEach((jugador, tablero) -> {
+                    if (!jugador.equals(usuario)) {
+                        ajenos.put(jugador, tablero);
+                    }
+                });
+            }
+            return ajenos;
+        }
+
+        /** Toma la foto de los tableros de quienes empezaron, en su orden, al cerrar una ronda. */
+        private void fotografiarTableros() {
+            Map<String, String> foto = new LinkedHashMap<>();
+            for (String participante : participantes) {
+                String tablero = ultimosTableros.get(participante);
+                if (tablero != null) {
+                    foto.put(participante, tablero);
+                }
+            }
+            tablerosDeLaRonda = foto;
         }
 
         private Map<String, String> tablerosFinales() {
@@ -267,6 +310,8 @@ public final class SalasMultijugador {
                     return;
                 }
             }
+            // La ronda anterior quedó cerrada: ya se puede enseñar cómo quedó cada tablero.
+            fotografiarTableros();
             ronda++;
             dados = List.of(DADO.nextInt(6) + 1, DADO.nextInt(6) + 1);
             jugaron.clear();

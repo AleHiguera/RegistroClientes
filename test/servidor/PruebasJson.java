@@ -28,7 +28,7 @@ final class PruebasJson {
                             + "\"finalizados\":[\"ana\"],\"configurada\":true,\"miTablero\":[3,1,2,6,5,4],"
                             + "\"ronda\":2,\"dados\":[5,2],\"jugaron\":[\"ana\"],\"zonas\":{\"3\":{\"lu\\\"is\":2}},"
                             + "\"meta\":24,\"terminada\":true,\"ganadores\":[\"ana\"],\"porAbandono\":false,"
-                            + "\"tablerosFinales\":{},\"elos\":{},\"resultadosElo\":{}}",
+                            + "\"tablerosFinales\":{},\"elos\":{},\"resultadosElo\":{},\"tablerosEnJuego\":{}}",
                     Json.sala("Sala.", sala));
         });
 
@@ -37,7 +37,7 @@ final class PruebasJson {
                     List.of("ana"), true, List.of(1, 2, 3, 4, 5, 6), 1, List.of(5, 2), List.of(), Map.of(),
                     26, true, List.of("ana"), true);
             cierto(Json.sala("Sala.", sala).endsWith(",\"ganadores\":[\"ana\"],\"porAbandono\":true,"
-                            + "\"tablerosFinales\":{},\"elos\":{},\"resultadosElo\":{}}"),
+                            + "\"tablerosFinales\":{},\"elos\":{},\"resultadosElo\":{},\"tablerosEnJuego\":{}}"),
                     Json.sala("Sala.", sala));
         });
 
@@ -50,6 +50,17 @@ final class PruebasJson {
                     26, true, List.of("ana"), false, tableros);
             cierto(Json.sala("Sala.", sala).contains(",\"tablerosFinales\":{\"ana\":\"" + "1".repeat(49)
                             + "\",\"lu\\\"is\":\"" + "0".repeat(49) + "\"},"),
+                    Json.sala("Sala.", sala));
+        });
+
+        caso("Mientras se juega, la sala lleva los tableros de los demás", () -> {
+            Map<String, String> ajenos = new java.util.LinkedHashMap<>();
+            ajenos.put("lu\"is", "3".repeat(49));
+            var sala = new SalasMultijugador.Vista("ABC234", 1, 2, "ana", List.of("ana", "lu\"is"), List.of(),
+                    true, List.of(), true, List.of(), 3, List.of(5, 2), List.of(), Map.of(), 26, false,
+                    List.of(), false, Map.of(), Map.of(), Map.of(), ajenos);
+            cierto(Json.sala("Sala.", sala).endsWith(",\"tablerosEnJuego\":{\"lu\\\"is\":\""
+                            + "3".repeat(49) + "\"}}"),
                     Json.sala("Sala.", sala));
         });
 
@@ -66,7 +77,7 @@ final class PruebasJson {
             cierto(Json.sala("Sala.", sala).endsWith(",\"tablerosFinales\":{},\"elos\":{\"ana\":1000,"
                             + "\"lu\\\"is\":1032},\"resultadosElo\":{\"ana\":{\"lugar\":1,\"antes\":1000,"
                             + "\"cambio\":17,\"despues\":1017},\"lu\\\"is\":{\"lugar\":2,\"antes\":1032,"
-                            + "\"cambio\":-17,\"despues\":1015}}}"),
+                            + "\"cambio\":-17,\"despues\":1015}},\"tablerosEnJuego\":{}}"),
                     Json.sala("Sala.", sala));
         });
 

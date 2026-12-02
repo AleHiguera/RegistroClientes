@@ -66,6 +66,7 @@ final class Json {
                 + ",\"tablerosFinales\":" + textos(sala.tablerosFinales())
                 + ",\"elos\":" + enteros(sala.elos())
                 + ",\"resultadosElo\":" + resultadosElo(sala.resultadosElo())
+                + ",\"tablerosEnJuego\":" + textos(sala.tablerosEnJuego())
                 + "}";
     }
 
